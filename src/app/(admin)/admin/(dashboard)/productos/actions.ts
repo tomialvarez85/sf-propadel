@@ -22,6 +22,11 @@ function revalidateProductPaths() {
   revalidatePath("/productos/[slug]", "page");
 }
 
+/** Categorías adicionales: todas las marcadas menos la primera (principal). */
+function extraCategoryRefs(categoryIds: string[]) {
+  return categoryIds.slice(1).map((id) => ({ id }));
+}
+
 function normalizeProductData(data: ReturnType<typeof productSchema.parse>) {
   return {
     nombre: data.nombre,
@@ -35,7 +40,9 @@ function normalizeProductData(data: ReturnType<typeof productSchema.parse>) {
     descuentoEfectivoOverride: data.descuentoEfectivoOverride ?? null,
     stock: data.stock,
     genero: data.genero || null,
-    categoryId: data.categoryId,
+    // La primera categoría marcada es la principal (ver schema.prisma >
+    // Product.categoryId); el resto va a extraCategories.
+    categoryId: data.categoryIds[0],
     brandId: data.brandId,
     destacado: data.destacado,
     enOferta: data.enOferta,
@@ -60,6 +67,9 @@ export async function createProduct(input: unknown): Promise<ActionResult> {
     await prisma.product.create({
       data: {
         ...normalizeProductData(parsed.data),
+        extraCategories: {
+          connect: extraCategoryRefs(parsed.data.categoryIds),
+        },
         images: {
           create: parsed.data.images.map((image, index) => ({
             url: image.url,
@@ -110,6 +120,9 @@ export async function updateProduct(
       where: { id },
       data: {
         ...normalizeProductData(parsed.data),
+        extraCategories: {
+          set: extraCategoryRefs(parsed.data.categoryIds),
+        },
         images: {
           deleteMany: {},
           create: parsed.data.images.map((image, index) => ({

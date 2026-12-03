@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -39,6 +40,7 @@ import {
   type UsedProductFormValues,
 } from "@/lib/validations/used-product";
 import type { FilterOption } from "@/lib/product-query";
+import { CategoryCheckboxList } from "@/components/admin/category-checkbox-list";
 import type { CategoryOption } from "@/lib/admin-categories";
 
 const NO_GENERO = "__none__";
@@ -74,7 +76,7 @@ export function UsedProductForm({
       precioAnterior: null,
       stock: 0,
       genero: null,
-      categoryId: "",
+      categoryIds: [],
       brandId: "",
       destacado: false,
       enOferta: false,
@@ -300,24 +302,22 @@ export function UsedProductForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}
-            name="categoryId"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Categoría</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Elegí una categoría" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {categories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.nombre}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            name="categoryIds"
+            render={({ field, fieldState }) => (
+              <FormItem className="sm:col-span-2">
+                <FormLabel>Categorías</FormLabel>
+                <FormControl>
+                  <CategoryCheckboxList
+                    categories={categories}
+                    value={field.value}
+                    onChange={field.onChange}
+                    invalid={!!fieldState.error}
+                  />
+                </FormControl>
+                <FormDescription>
+                  Marcá todas las categorías donde querés que aparezca el
+                  producto.
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}

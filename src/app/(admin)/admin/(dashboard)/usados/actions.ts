@@ -17,6 +17,11 @@ function revalidateUsedProductPaths() {
   revalidatePath("/productos/[slug]", "page");
 }
 
+/** Categorías adicionales: todas las marcadas menos la primera (principal). */
+function extraCategoryRefs(categoryIds: string[]) {
+  return categoryIds.slice(1).map((id) => ({ id }));
+}
+
 function normalizeUsedProductData(
   data: ReturnType<typeof usedProductSchema.parse>,
 ) {
@@ -36,7 +41,9 @@ function normalizeUsedProductData(
     // Never taken from client input — this section only ever creates/edits
     // used products, so it's implicit rather than a form field.
     condicion: "USADO" as const,
-    categoryId: data.categoryId,
+    // La primera categoría marcada es la principal (ver schema.prisma >
+    // Product.categoryId); el resto va a extraCategories.
+    categoryId: data.categoryIds[0],
     brandId: data.brandId,
     destacado: data.destacado,
     enOferta: data.enOferta,
@@ -60,6 +67,9 @@ export async function createUsedProduct(input: unknown): Promise<ActionResult> {
     await prisma.product.create({
       data: {
         ...normalizeUsedProductData(parsed.data),
+        extraCategories: {
+          connect: extraCategoryRefs(parsed.data.categoryIds),
+        },
         images: {
           create: parsed.data.images.map((image, index) => ({
             url: image.url,
@@ -110,6 +120,9 @@ export async function updateUsedProduct(
       where: { id, condicion: "USADO" },
       data: {
         ...normalizeUsedProductData(parsed.data),
+        extraCategories: {
+          set: extraCategoryRefs(parsed.data.categoryIds),
+        },
         images: {
           deleteMany: {},
           create: parsed.data.images.map((image, index) => ({

@@ -30,7 +30,10 @@ export const productSchema = z
     precioAnterior: z.number().positive().nullable().optional(),
     stock: z.number().int().min(0, "El stock no puede ser negativo"),
     genero: z.enum(GENERO_VALUES).nullable().optional(),
-    categoryId: z.string().min(1, "Elegí una categoría"),
+    // Ordenadas según el árbol de categorías: la primera es la principal.
+    categoryIds: z
+      .array(z.string().min(1))
+      .min(1, "Elegí al menos una categoría"),
     brandId: z.string().min(1, "Elegí una marca"),
     destacado: z.boolean(),
     enOferta: z.boolean(),

@@ -24,6 +24,9 @@ model Category {
   children Category[] @relation("CategoryToSubcategory")
 
   products Product[]
+  // Productos que además de su categoría principal se muestran en esta
+  // (ver Product.extraCategories).
+  extraProducts Product[] @relation("ProductExtraCategories")
 }
 
 model Brand {
@@ -72,8 +75,14 @@ model Product {
   createdAt                      DateTime  @default(now())
   updatedAt                      DateTime  @updatedAt
 
+  // Categoría principal: la primera marcada en el formulario (según el orden
+  // del árbol de categorías). Se usa en la ruta de navegación, productos
+  // relacionados y la importación.
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
+  // Categorías adicionales en las que también aparece el producto (filtros,
+  // páginas de categoría y buscador del sitio). Nunca incluye la principal.
+  extraCategories Category[] @relation("ProductExtraCategories")
 
   brandId String
   brand   Brand  @relation(fields: [brandId], references: [id])

@@ -17,6 +17,7 @@ import {
   InlineTextCell,
 } from "@/components/admin/inline-edit-cell";
 import { ProductImageCell } from "@/components/admin/product-image-cell";
+import { ProductCategoriesCell } from "@/components/admin/product-categories-cell";
 import { StatusToggleBadge } from "@/components/admin/status-toggle-badge";
 import {
   AlertDialog,
@@ -122,7 +123,8 @@ function UsedProductTableRow({
           />
         </TableCell>
         <TableCell className="text-muted-foreground max-w-36">
-          <InlineSelectCell
+          <ProductCategoriesCell
+            extraNombres={product.extraCategoryNombres}
             valueId={product.categoryId}
             valueLabel={product.categoryNombre}
             options={categories}
@@ -237,7 +239,8 @@ function UsedProductCard({
             className="font-medium"
           />
           <div className="text-muted-foreground flex items-center gap-1 text-xs">
-            <InlineSelectCell
+            <ProductCategoriesCell
+              extraNombres={product.extraCategoryNombres}
               valueId={product.categoryId}
               valueLabel={product.categoryNombre}
               options={categories}

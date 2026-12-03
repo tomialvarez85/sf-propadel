@@ -1,6 +1,7 @@
 import type { Genero, Prisma } from "@/generated/prisma";
 import { LOW_STOCK_THRESHOLD } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { inCategories } from "@/lib/product-query";
 
 export type ProductListItem = {
   id: string;
@@ -14,6 +15,8 @@ export type ProductListItem = {
   imageCount: number;
   categoryId: string;
   categoryNombre: string;
+  /** Categorías adicionales (además de la principal), alfabéticas. */
+  extraCategoryNombres: string[];
   brandId: string;
   brandNombre: string;
 };
@@ -59,7 +62,7 @@ export async function getProductList(
       ...(filters.search
         ? { nombre: { contains: filters.search, mode: "insensitive" } }
         : {}),
-      ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+      ...(filters.categoryId ? inCategories([filters.categoryId]) : {}),
       ...(filters.brandId ? { brandId: filters.brandId } : {}),
       ...(filters.genero === null
         ? { genero: null }
@@ -94,6 +97,10 @@ export async function getProductList(
           permiteCuotas: true,
           categoryId: true,
           category: { select: { nombre: true } },
+          extraCategories: {
+            orderBy: { nombre: "asc" },
+            select: { nombre: true },
+          },
           brandId: true,
           brand: { select: { nombre: true } },
           images: {
@@ -121,6 +128,7 @@ export async function getProductList(
         imageCount: product._count.images,
         categoryId: product.categoryId,
         categoryNombre: product.category.nombre,
+        extraCategoryNombres: product.extraCategories.map((c) => c.nombre),
         brandId: product.brandId,
         brandNombre: product.brand.nombre,
       })),
@@ -142,7 +150,8 @@ export type ProductEditData = {
   precioAnterior: number | null;
   stock: number;
   genero: Genero | null;
-  categoryId: string;
+  /** Principal primero, después las adicionales. */
+  categoryIds: string[];
   brandId: string;
   destacado: boolean;
   enOferta: boolean;
@@ -170,6 +179,7 @@ export async function getProductForEdit(
         stock: true,
         genero: true,
         categoryId: true,
+        extraCategories: { select: { id: true } },
         brandId: true,
         destacado: true,
         enOferta: true,
@@ -184,8 +194,10 @@ export async function getProductForEdit(
 
     if (!product) return null;
 
+    const { categoryId, extraCategories, ...rest } = product;
     return {
-      ...product,
+      ...rest,
+      categoryIds: [categoryId, ...extraCategories.map((c) => c.id)],
       precio: product.precio.toNumber(),
       precioAnterior: product.precioAnterior?.toNumber() ?? null,
     };

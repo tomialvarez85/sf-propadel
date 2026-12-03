@@ -5,6 +5,19 @@ import { type SortOption } from "@/lib/product-sort-options";
 
 export const PAGE_SIZE = 12;
 
+/**
+ * Productos que están en alguna de estas categorías, ya sea como principal
+ * (categoryId) o como adicional (extraCategories).
+ */
+export function inCategories(ids: string[]): Prisma.ProductWhereInput {
+  return {
+    OR: [
+      { categoryId: { in: ids } },
+      { extraCategories: { some: { id: { in: ids } } } },
+    ],
+  };
+}
+
 const ORDER_BY: Record<SortOption, Prisma.ProductOrderByWithRelationInput[]> = {
   relevancia: [{ destacado: "desc" }, { createdAt: "desc" }],
   "precio-asc": [{ precio: "asc" }],
@@ -69,6 +82,7 @@ function buildSearchFilter(busqueda: string): Prisma.ProductWhereInput[] {
         { brand: { nombre: contains } },
         { category: { nombre: contains } },
         { category: { parent: { nombre: contains } } },
+        { extraCategories: { some: { nombre: contains } } },
       ],
     };
   });
@@ -83,9 +97,7 @@ async function queryProductListing(
     // filter. /productos never shows usados; that has its own independent
     // page/query (used-product-query.ts) with condicion: "USADO" instead.
     condicion: "NUEVO",
-    ...(params.categoryIds?.length
-      ? { categoryId: { in: params.categoryIds } }
-      : {}),
+    ...(params.categoryIds?.length ? inCategories(params.categoryIds) : {}),
     ...(params.brandIds?.length ? { brandId: { in: params.brandIds } } : {}),
     ...(params.genero ? { genero: params.genero } : {}),
     ...(params.soloOfertas ? { enOferta: true } : {}),
@@ -171,31 +183,48 @@ export async function getFilterFacetCounts(
     };
     const scopedWhere: Prisma.ProductWhereInput = {
       ...baseWhere,
-      ...(categoryIds?.length ? { categoryId: { in: categoryIds } } : {}),
+      ...(categoryIds?.length ? inCategories(categoryIds) : {}),
     };
 
-    const [categoryGroups, brandGroups, generoGroups] = await Promise.all([
-      prisma.product.groupBy({
-        by: ["categoryId"],
-        where: baseWhere,
-        _count: true,
-      }),
-      prisma.product.groupBy({
-        by: ["brandId"],
-        where: scopedWhere,
-        _count: true,
-      }),
-      prisma.product.groupBy({
-        by: ["genero"],
-        where: scopedWhere,
-        _count: true,
-      }),
-    ]);
+    const [categoryGroups, extraCounts, brandGroups, generoGroups] =
+      await Promise.all([
+        prisma.product.groupBy({
+          by: ["categoryId"],
+          where: baseWhere,
+          _count: true,
+        }),
+        // Productos que tienen la categoría como adicional (no principal).
+        prisma.category.findMany({
+          select: {
+            id: true,
+            _count: { select: { extraProducts: { where: baseWhere } } },
+          },
+        }),
+        prisma.product.groupBy({
+          by: ["brandId"],
+          where: scopedWhere,
+          _count: true,
+        }),
+        prisma.product.groupBy({
+          by: ["genero"],
+          where: scopedWhere,
+          _count: true,
+        }),
+      ]);
 
     return {
-      categoryCounts: Object.fromEntries(
-        categoryGroups.map((group) => [group.categoryId, group._count]),
-      ),
+      categoryCounts: (() => {
+        const counts: Record<string, number> = Object.fromEntries(
+          categoryGroups.map((group) => [group.categoryId, group._count]),
+        );
+        for (const category of extraCounts) {
+          if (category._count.extraProducts > 0) {
+            counts[category.id] =
+              (counts[category.id] ?? 0) + category._count.extraProducts;
+          }
+        }
+        return counts;
+      })(),
       brandCounts: Object.fromEntries(
         brandGroups.map((group) => [group.brandId, group._count]),
       ),
