@@ -169,12 +169,17 @@ export function PedidoCheckoutPanel({
 
     if (finalized) {
       return (
-        <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
-          <CheckCircle2 className="text-primary size-4 shrink-0" />
-          <span>
-            ¡Listo! Tu pedido fue confirmado, te contactaremos pronto.
-          </span>
-        </div>
+        <>
+          <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
+            <CheckCircle2 className="text-primary size-4 shrink-0" />
+            <span>
+              ¡Listo! Tu pedido fue confirmado, te contactaremos pronto.
+            </span>
+          </div>
+          <Button asChild size="lg" className="mt-4 w-full">
+            <Link href="/">Volver</Link>
+          </Button>
+        </>
       );
     }
 
