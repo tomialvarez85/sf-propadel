@@ -42,7 +42,6 @@ export function ProductPurchasePanel({
   permiteCuotas,
   estadoConservacion,
   variants,
-  whatsapp,
   cantidadCuotas,
   cuotasSinInteres,
   descuentoTransferencia,
@@ -61,7 +60,6 @@ export function ProductPurchasePanel({
   permiteCuotas: boolean;
   estadoConservacion: string | null;
   variants: Variant[];
-  whatsapp: string | null;
   cantidadCuotas: number;
   cuotasSinInteres: boolean;
   // Already resolved server-side (override del producto o global, ver
@@ -109,18 +107,6 @@ export function ProductPurchasePanel({
   }, [effectiveStock]);
 
   const precioSinImpuestos = precio / (1 + IVA_RATE);
-
-  const whatsappHref = useMemo(() => {
-    if (!whatsapp) return null;
-    const variantText = variantGroups
-      .map(([tipo]) => `${tipo}: ${selected[tipo]}`)
-      .join(", ");
-    const message = variantText
-      ? `Hola! Quiero comprar "${nombre}" (${variantText})`
-      : `Hola! Quiero comprar "${nombre}"`;
-    const phone = whatsapp.replace(/\D/g, "");
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-  }, [whatsapp, nombre, variantGroups, selected]);
 
   const { addItem } = useCart();
 
@@ -316,28 +302,6 @@ export function ProductPurchasePanel({
         >
           Agregar al carrito
         </Button>
-
-        {whatsappHref && effectiveStock > 0 ? (
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="font-heading h-12 w-full px-6 text-base font-bold sm:w-auto"
-          >
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
-              Comprar por WhatsApp
-            </a>
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="lg"
-            disabled
-            className="font-heading h-12 w-full px-6 text-base font-bold sm:w-auto"
-          >
-            Comprar por WhatsApp
-          </Button>
-        )}
       </div>
     </div>
   );

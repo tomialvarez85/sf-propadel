@@ -92,7 +92,6 @@ export default async function ProductoPage(
           permiteCuotas={product.permiteCuotas}
           estadoConservacion={product.estadoConservacion}
           variants={product.variants}
-          whatsapp={settings?.whatsapp ?? null}
           cantidadCuotas={settings?.cantidadCuotas ?? 12}
           cuotasSinInteres={settings?.cuotasSinInteres ?? true}
           descuentoTransferencia={resolveDescuento(
