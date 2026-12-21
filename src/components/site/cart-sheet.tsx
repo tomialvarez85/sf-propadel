@@ -201,8 +201,8 @@ function CheckoutForm({
       >
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
           <p className="text-muted-foreground text-sm">
-            Dejanos tus datos para confirmar el pedido — te contactamos para
-            coordinar el pago y la entrega.
+            Dejanos tus datos para confirmar el pedido — en el paso siguiente
+            elegís cómo pagar (transferencia o tarjeta).
           </p>
 
           <FormField
