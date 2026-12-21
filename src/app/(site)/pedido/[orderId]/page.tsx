@@ -8,7 +8,6 @@ import { syncPaywayPayment } from "@/lib/order-payment";
 import { getPublicOrder } from "@/lib/order-public";
 import { getCuotasDisponibles, isPaywayConfigured } from "@/lib/payway";
 import { getSiteSettings } from "@/lib/site-data";
-import { cn } from "@/lib/utils";
 
 // Per-customer order page — has the buyer's name and order contents, so it
 // must never show up in search results even though robots.ts also disallows
@@ -48,7 +47,10 @@ export default async function PedidoPage(
     try {
       pagadoConTarjeta = await syncPaywayPayment(order.id);
     } catch (error) {
-      console.error(`No se pudo verificar el pago del pedido ${order.id}:`, error);
+      console.error(
+        `No se pudo verificar el pago del pedido ${order.id}:`,
+        error,
+      );
     }
   }
 
@@ -72,11 +74,12 @@ export default async function PedidoPage(
   const descuentoPorItem = order.items.map((item) =>
     item.descuentoTransferencia !== null
       ? item.descuentoTransferencia
-      : resolveDescuento(null, descuentoGlobal, item.condicion) ?? 0,
+      : (resolveDescuento(null, descuentoGlobal, item.condicion) ?? 0),
   );
   const ahorro = order.items.reduce(
     (sum, item, index) =>
-      sum + item.precioUnitario * item.cantidad * (descuentoPorItem[index] / 100),
+      sum +
+      item.precioUnitario * item.cantidad * (descuentoPorItem[index] / 100),
     0,
   );
   // Pagado con tarjeta = se cobró el total de lista, sin este descuento.
@@ -110,48 +113,6 @@ export default async function PedidoPage(
         )}
       </p>
 
-      <div className="border-border mt-6 flex flex-col gap-2 border-t pt-4">
-        <p className="text-sm font-semibold">Resumen del pedido</p>
-        <ul className="flex flex-col gap-2">
-          {order.items.map((item, index) => (
-            <li key={index} className="flex items-center gap-2 text-sm">
-              <span className="flex-1 truncate">
-                {item.nombreProducto}
-                {item.variante && (
-                  <span className="text-muted-foreground"> ({item.variante})</span>
-                )}{" "}
-                <span className="text-muted-foreground">x{item.cantidad}</span>
-              </span>
-              <span className="shrink-0 font-medium">
-                {formatCurrency(item.precioUnitario * item.cantidad)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-1 flex items-center justify-between border-t pt-2 text-sm font-semibold">
-          <span>Total</span>
-          <span
-            className={cn(
-              "font-heading text-lg font-extrabold",
-              tieneDescuento && "text-muted-foreground line-through",
-            )}
-          >
-            {formatCurrency(order.total)}
-          </span>
-        </div>
-        {tieneDescuento && (
-          <div className="flex items-center justify-between text-sm font-semibold">
-            <span className="text-primary">
-              Total con descuento por transferencia
-              {descuentoTransferencia !== null && ` (${descuentoTransferencia}%)`}
-            </span>
-            <span className="font-heading text-primary text-lg font-extrabold">
-              {formatCurrency(totalConDescuento)}
-            </span>
-          </div>
-        )}
-      </div>
-
       <PedidoCheckoutPanel
         orderId={order.id}
         paymentFields={paymentFields}
@@ -161,6 +122,35 @@ export default async function PedidoPage(
         card={cardOptions}
         pagoCancelado={pago === "cancelado"}
         pagoPendiente={pago === "ok" && !pagadoConTarjeta}
+        totales={{
+          total: order.total,
+          totalConDescuento,
+          descuentoTransferencia,
+          tieneDescuento,
+        }}
+        resumenItems={
+          <ul className="flex flex-col gap-2">
+            {order.items.map((item, index) => (
+              <li key={index} className="flex items-center gap-2 text-sm">
+                <span className="flex-1 truncate">
+                  {item.nombreProducto}
+                  {item.variante && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      ({item.variante})
+                    </span>
+                  )}{" "}
+                  <span className="text-muted-foreground">
+                    x{item.cantidad}
+                  </span>
+                </span>
+                <span className="shrink-0 font-medium">
+                  {formatCurrency(item.precioUnitario * item.cantidad)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        }
       />
     </div>
   );

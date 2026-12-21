@@ -28,6 +28,14 @@ export type CardPaymentOptions = {
 
 type Metodo = "transferencia" | "tarjeta";
 
+export type PedidoTotales = {
+  total: number;
+  totalConDescuento: number;
+  // Porcentaje común a todos los ítems con descuento (null si varían).
+  descuentoTransferencia: number | null;
+  tieneDescuento: boolean;
+};
+
 /** Owns step 2 of checkout. Two ways to pay:
  * - Transferencia: payment info + comprobante upload + "Finalizar compra".
  *   The button stays disabled until a comprobante is staged (uploaded to
@@ -47,6 +55,8 @@ export function PedidoCheckoutPanel({
   card,
   pagoCancelado,
   pagoPendiente,
+  totales,
+  resumenItems,
 }: {
   orderId: string;
   paymentFields: PaymentField[];
@@ -56,6 +66,8 @@ export function PedidoCheckoutPanel({
   card: CardPaymentOptions | null;
   pagoCancelado: boolean;
   pagoPendiente: boolean;
+  totales: PedidoTotales;
+  resumenItems: React.ReactNode;
 }) {
   const [comprobantePath, setComprobantePath] = useState<string | null>(null);
   const [finalized, setFinalized] = useState(alreadyFinalized);
@@ -92,156 +104,199 @@ export function PedidoCheckoutPanel({
     });
   }
 
-  if (paidByCard) {
-    return (
-      <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
-        <CheckCircle2 className="text-primary size-4 shrink-0" />
-        <span>
-          ¡Pago aprobado! Pagaste con tarjeta
-          {paidCuotas && paidCuotas > 1 ? ` en ${paidCuotas} cuotas` : ""}. Te
-          contactaremos pronto para coordinar la entrega.
+  // El descuento es solo por transferencia: con "Tarjeta" elegida (o ya
+  // pagado con tarjeta) se muestra el total de lista, que es lo que cobra
+  // Payway.
+  const mostrarDescuento =
+    totales.tieneDescuento && !paidByCard && metodo === "transferencia";
+
+  const resumen = (
+    <div className="border-border mt-6 flex flex-col gap-2 border-t pt-4">
+      <p className="text-sm font-semibold">Resumen del pedido</p>
+      {resumenItems}
+      <div className="mt-1 flex items-center justify-between border-t pt-2 text-sm font-semibold">
+        <span>Total</span>
+        <span
+          className={cn(
+            "font-heading text-lg font-extrabold",
+            mostrarDescuento && "text-muted-foreground line-through",
+          )}
+        >
+          {formatCurrency(totales.total)}
         </span>
       </div>
-    );
-  }
-
-  if (finalized) {
-    return (
-      <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
-        <CheckCircle2 className="text-primary size-4 shrink-0" />
-        <span>¡Listo! Tu pedido fue confirmado, te contactaremos pronto.</span>
-      </div>
-    );
-  }
-
-  const transferencia = (
-    <>
-      {paymentFields.length > 0 && (
-        <div className="bg-muted mt-4 flex flex-col gap-1 rounded-lg p-3">
-          <p className="text-sm font-semibold">Datos para transferir</p>
-          <div className="divide-border divide-y">
-            {paymentFields.map((field) => (
-              <CopyField
-                key={field.label}
-                label={field.label}
-                value={field.value}
-                copyable={field.copyable}
-              />
-            ))}
-          </div>
+      {mostrarDescuento && (
+        <div className="flex items-center justify-between text-sm font-semibold">
+          <span className="text-primary">
+            Total con descuento por transferencia
+            {totales.descuentoTransferencia !== null &&
+              ` (${totales.descuentoTransferencia}%)`}
+          </span>
+          <span className="font-heading text-primary text-lg font-extrabold">
+            {formatCurrency(totales.totalConDescuento)}
+          </span>
         </div>
       )}
-
-      <div className="mt-4">
-        <ComprobanteUploader orderId={orderId} onUploaded={setComprobantePath} />
-      </div>
-
-      <Button
-        type="button"
-        size="lg"
-        onClick={handleFinalize}
-        disabled={!comprobantePath || isPending}
-        className="mt-4 w-full"
-      >
-        {isPending ? "Confirmando..." : "Finalizar compra"}
-      </Button>
-    </>
+    </div>
   );
-
-  if (!card) return transferencia;
-
-  const cuotasNumber = Number(cuotas);
 
   return (
     <>
-      <div className="mt-6 flex flex-col gap-2">
-        <p className="text-sm font-semibold">¿Cómo querés pagar?</p>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup">
-          <MetodoOption
-            selected={metodo === "transferencia"}
-            onSelect={() => setMetodo("transferencia")}
-            icon={<Landmark className="size-4" />}
-            label="Transferencia"
-          />
-          <MetodoOption
-            selected={metodo === "tarjeta"}
-            onSelect={() => setMetodo("tarjeta")}
-            icon={<CreditCard className="size-4" />}
-            label="Tarjeta"
-          />
-        </div>
-      </div>
-
-      {metodo === "transferencia" ? (
-        transferencia
-      ) : (
-        <div className="mt-4 flex flex-col gap-3">
-          {pagoCancelado && (
-            <p className="bg-muted flex items-center gap-2 rounded-lg p-3 text-sm">
-              <AlertCircle className="text-muted-foreground size-4 shrink-0" />
-              No se completó el pago. Podés intentarlo de nuevo.
-            </p>
-          )}
-          {pagoPendiente && !pagoCancelado && (
-            <p className="bg-muted flex items-center gap-2 rounded-lg p-3 text-sm">
-              <AlertCircle className="text-muted-foreground size-4 shrink-0" />
-              Todavía no recibimos la aprobación del pago. Si ya pagaste,
-              recargá la página en unos minutos.
-            </p>
-          )}
-
-          <div className="bg-muted flex items-center justify-between rounded-lg p-3 text-sm">
-            <span className="font-semibold">Total con tarjeta</span>
-            <span className="font-heading text-lg font-extrabold">
-              {formatCurrency(card.total)}
-            </span>
-          </div>
-
-          {card.cuotas.length > 1 && (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="cuotas" className="text-sm font-medium">
-                Cuotas
-              </label>
-              <Select value={cuotas} onValueChange={setCuotas}>
-                <SelectTrigger id="cuotas" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {card.cuotas.map((option) => (
-                    <SelectItem key={option} value={String(option)}>
-                      {option === 1
-                        ? `1 pago de ${formatCurrency(card.total)}`
-                        : `${option} cuotas de ${formatCurrency(card.total / option)}${
-                            card.cuotasSinInteres ? " sin interés" : ""
-                          }`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <Button
-            type="button"
-            size="lg"
-            onClick={handleCardPayment}
-            disabled={isRedirecting}
-            className="w-full"
-          >
-            {isRedirecting
-              ? "Redirigiendo a Payway..."
-              : cuotasNumber > 1
-                ? `Pagar en ${cuotasNumber} cuotas`
-                : "Pagar con tarjeta"}
-          </Button>
-          <p className="text-muted-foreground text-center text-xs">
-            Vas a completar el pago con tu tarjeta en el sitio seguro de
-            Payway.
-          </p>
-        </div>
-      )}
+      {resumen}
+      {renderPago()}
     </>
   );
+
+  function renderPago() {
+    if (paidByCard) {
+      return (
+        <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
+          <CheckCircle2 className="text-primary size-4 shrink-0" />
+          <span>
+            ¡Pago aprobado! Pagaste con tarjeta
+            {paidCuotas && paidCuotas > 1 ? ` en ${paidCuotas} cuotas` : ""}. Te
+            contactaremos pronto para coordinar la entrega.
+          </span>
+        </div>
+      );
+    }
+
+    if (finalized) {
+      return (
+        <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
+          <CheckCircle2 className="text-primary size-4 shrink-0" />
+          <span>
+            ¡Listo! Tu pedido fue confirmado, te contactaremos pronto.
+          </span>
+        </div>
+      );
+    }
+
+    const transferencia = (
+      <>
+        {paymentFields.length > 0 && (
+          <div className="bg-muted mt-4 flex flex-col gap-1 rounded-lg p-3">
+            <p className="text-sm font-semibold">Datos para transferir</p>
+            <div className="divide-border divide-y">
+              {paymentFields.map((field) => (
+                <CopyField
+                  key={field.label}
+                  label={field.label}
+                  value={field.value}
+                  copyable={field.copyable}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4">
+          <ComprobanteUploader
+            orderId={orderId}
+            onUploaded={setComprobantePath}
+          />
+        </div>
+
+        <Button
+          type="button"
+          size="lg"
+          onClick={handleFinalize}
+          disabled={!comprobantePath || isPending}
+          className="mt-4 w-full"
+        >
+          {isPending ? "Confirmando..." : "Finalizar compra"}
+        </Button>
+      </>
+    );
+
+    if (!card) return transferencia;
+
+    const cuotasNumber = Number(cuotas);
+
+    return (
+      <>
+        <div className="mt-6 flex flex-col gap-2">
+          <p className="text-sm font-semibold">¿Cómo querés pagar?</p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup">
+            <MetodoOption
+              selected={metodo === "transferencia"}
+              onSelect={() => setMetodo("transferencia")}
+              icon={<Landmark className="size-4" />}
+              label="Transferencia"
+            />
+            <MetodoOption
+              selected={metodo === "tarjeta"}
+              onSelect={() => setMetodo("tarjeta")}
+              icon={<CreditCard className="size-4" />}
+              label="Tarjeta"
+            />
+          </div>
+        </div>
+
+        {metodo === "transferencia" ? (
+          transferencia
+        ) : (
+          <div className="mt-4 flex flex-col gap-3">
+            {pagoCancelado && (
+              <p className="bg-muted flex items-center gap-2 rounded-lg p-3 text-sm">
+                <AlertCircle className="text-muted-foreground size-4 shrink-0" />
+                No se completó el pago. Podés intentarlo de nuevo.
+              </p>
+            )}
+            {pagoPendiente && !pagoCancelado && (
+              <p className="bg-muted flex items-center gap-2 rounded-lg p-3 text-sm">
+                <AlertCircle className="text-muted-foreground size-4 shrink-0" />
+                Todavía no recibimos la aprobación del pago. Si ya pagaste,
+                recargá la página en unos minutos.
+              </p>
+            )}
+
+            {card.cuotas.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="cuotas" className="text-sm font-medium">
+                  Cuotas
+                </label>
+                <Select value={cuotas} onValueChange={setCuotas}>
+                  <SelectTrigger id="cuotas" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {card.cuotas.map((option) => (
+                      <SelectItem key={option} value={String(option)}>
+                        {option === 1
+                          ? `1 pago de ${formatCurrency(card.total)}`
+                          : `${option} cuotas de ${formatCurrency(card.total / option)}${
+                              card.cuotasSinInteres ? " sin interés" : ""
+                            }`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <Button
+              type="button"
+              size="lg"
+              onClick={handleCardPayment}
+              disabled={isRedirecting}
+              className="w-full"
+            >
+              {isRedirecting
+                ? "Redirigiendo a Payway..."
+                : cuotasNumber > 1
+                  ? `Pagar en ${cuotasNumber} cuotas`
+                  : "Pagar con tarjeta"}
+            </Button>
+            <p className="text-muted-foreground text-center text-xs">
+              Vas a completar el pago con tu tarjeta en el sitio seguro de
+              Payway.
+            </p>
+          </div>
+        )}
+      </>
+    );
+  }
 }
 
 function MetodoOption({
