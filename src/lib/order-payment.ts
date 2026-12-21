@@ -1,27 +1,17 @@
 import "server-only";
 
-import {
-  sendOrderConfirmationEmail,
-  sendOrderNotificationEmail,
-} from "@/lib/email";
-import { formatCurrency } from "@/lib/format";
+import { sendOrderConfirmationEmail, sendOrderNotificationEmail } from "@/lib/email";
 import { getPaywayLinkStatus } from "@/lib/payway";
 import { prisma } from "@/lib/prisma";
-import { SITE_URL } from "@/lib/site-url";
-import { sendWhatsappNotification } from "@/lib/whatsapp-notify";
 
-/** Sends the owner notification (email + WhatsApp via CallMeBot) and the
- * customer confirmation for an order that was just finalized (comprobante
- * uploaded, or card payment approved).
+/** Sends the owner notification + customer confirmation for an order that
+ * was just finalized (comprobante uploaded, or card payment approved).
  * Never throws: each failure is only logged, so it can be resent manually —
  * the order is already finalized as far as the customer is concerned. */
 export async function sendOrderEmails(orderId: string): Promise<void> {
   try {
     const [order, settings] = await Promise.all([
-      prisma.order.findUnique({
-        where: { id: orderId },
-        include: { items: true },
-      }),
+      prisma.order.findUnique({ where: { id: orderId }, include: { items: true } }),
       prisma.siteSettings.findUnique({ where: { id: 1 } }),
     ]);
     if (!order) return;
@@ -49,48 +39,9 @@ export async function sendOrderEmails(orderId: string): Promise<void> {
       banco: settings?.banco ?? null,
     };
 
-    // Transferencia: el cliente paga el total con el descuento de cada ítem
-    // (snapshot al comprar; null = pedido viejo, sin descuento).
-    const totalPagado = order.pagadoEn
-      ? orderForEmail.total
-      : order.items.reduce(
-          (sum, item) =>
-            sum +
-            item.precioUnitario.toNumber() *
-              item.cantidad *
-              (1 - (item.descuentoTransferencia ?? 0) / 100),
-          0,
-        );
-    const pagoTexto = order.pagadoEn
-      ? `Tarjeta (Payway)${order.paywayCuotas && order.paywayCuotas > 1 ? ` en ${order.paywayCuotas} cuotas` : ""} — APROBADO`
-      : "Transferencia — comprobante subido, a verificar";
-    const whatsappText = [
-      "*Nueva compra en SF ProPadel*",
-      `Pedido #${order.id.slice(-8)}`,
-      "",
-      `*Cliente:* ${order.nombreCliente}`,
-      `*Tel:* ${order.telefonoCliente}`,
-      `*Email:* ${order.emailCliente}`,
-      "",
-      ...order.items.map(
-        (item) =>
-          `• ${item.cantidad} x ${item.nombreProducto}${item.variante ? ` (${item.variante})` : ""}`,
-      ),
-      "",
-      `*Total:* ${formatCurrency(totalPagado)}`,
-      `*Pago:* ${pagoTexto}`,
-      "",
-      `${SITE_URL}/admin/pedidos`,
-    ].join("\n");
-
     const [ownerEmailResult, customerEmailResult] = await Promise.all([
       sendOrderNotificationEmail(orderForEmail, settings?.emailPedidos),
-      sendOrderConfirmationEmail(
-        orderForEmail,
-        paymentInfo,
-        settings?.whatsapp,
-      ),
-      sendWhatsappNotification(whatsappText),
+      sendOrderConfirmationEmail(orderForEmail, paymentInfo, settings?.whatsapp),
     ]);
 
     if (!ownerEmailResult.success) {
@@ -104,10 +55,7 @@ export async function sendOrderEmails(orderId: string): Promise<void> {
       );
     }
   } catch (error) {
-    console.error(
-      `No se pudieron enviar los emails del pedido ${orderId}:`,
-      error,
-    );
+    console.error(`No se pudieron enviar los emails del pedido ${orderId}:`, error);
   }
 }
 
