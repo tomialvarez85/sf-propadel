@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { AlertCircle, CheckCircle2, CreditCard, Landmark } from "lucide-react";
 import { toast } from "sonner";
 
@@ -150,14 +151,19 @@ export function PedidoCheckoutPanel({
   function renderPago() {
     if (paidByCard) {
       return (
-        <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
-          <CheckCircle2 className="text-primary size-4 shrink-0" />
-          <span>
-            ¡Pago aprobado! Pagaste con tarjeta
-            {paidCuotas && paidCuotas > 1 ? ` en ${paidCuotas} cuotas` : ""}. Te
-            contactaremos pronto para coordinar la entrega.
-          </span>
-        </div>
+        <>
+          <div className="bg-muted mt-4 flex items-center gap-2 rounded-lg p-3 text-sm">
+            <CheckCircle2 className="text-primary size-4 shrink-0" />
+            <span>
+              ¡Pago aprobado! Pagaste con tarjeta
+              {paidCuotas && paidCuotas > 1 ? ` en ${paidCuotas} cuotas` : ""}.
+              Te contactaremos pronto para coordinar la entrega.
+            </span>
+          </div>
+          <Button asChild size="lg" className="mt-4 w-full">
+            <Link href="/">Volver</Link>
+          </Button>
+        </>
       );
     }
 
