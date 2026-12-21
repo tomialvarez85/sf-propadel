@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { resolveDescuento } from "@/lib/discounts";
-import { sendOrderConfirmationEmail, sendOrderNotificationEmail } from "@/lib/email";
+import { sendOrderEmails, syncPaywayPayment } from "@/lib/order-payment";
+import { createPaywayLink, getCuotasDisponibles } from "@/lib/payway";
 import { prisma } from "@/lib/prisma";
+import { SITE_URL } from "@/lib/site-url";
 import { checkoutFormSchema } from "@/lib/validations/checkout";
 
 const checkoutItemSchema = z.object({
@@ -44,10 +46,6 @@ export async function createOrder(input: unknown): Promise<CheckoutResult> {
   }
 
   const { nombre, email, telefono, items } = parsed.data;
-  const total = items.reduce(
-    (sum, item) => sum + item.precio * item.cantidad,
-    0,
-  );
 
   let order;
   try {
@@ -57,7 +55,14 @@ export async function createOrder(input: unknown): Promise<CheckoutResult> {
     const [products, settings] = await Promise.all([
       prisma.product.findMany({
         where: { id: { in: items.map((item) => item.productId) } },
-        select: { id: true, condicion: true, descuentoTransferenciaOverride: true },
+        select: {
+          id: true,
+          nombre: true,
+          precio: true,
+          activo: true,
+          condicion: true,
+          descuentoTransferenciaOverride: true,
+        },
       }),
       prisma.siteSettings.findUnique({
         where: { id: 1 },
@@ -65,6 +70,27 @@ export async function createOrder(input: unknown): Promise<CheckoutResult> {
       }),
     ]);
     const productsById = new Map(products.map((product) => [product.id, product]));
+
+    // Price, name and condición come from the database, never from the
+    // client's cart (localStorage can be stale or edited) — the order total
+    // is what gets charged when paying by card.
+    const missing = items.find((item) => !productsById.get(item.productId)?.activo);
+    if (missing) {
+      return {
+        success: false,
+        error: `"${missing.nombre}" ya no está disponible. Quitalo del carrito y probá de nuevo.`,
+      };
+    }
+    const lines = items.map((item) => {
+      const product = productsById.get(item.productId)!;
+      return {
+        ...item,
+        nombre: product.nombre,
+        precio: product.precio.toNumber(),
+        condicion: product.condicion,
+      };
+    });
+    const total = lines.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
     const descuentoFor = (productId: string, condicion: "NUEVO" | "USADO") => {
       const product = productsById.get(productId);
       // 0, not null: null on OrderItem means "legacy order, pre-snapshot".
@@ -84,7 +110,7 @@ export async function createOrder(input: unknown): Promise<CheckoutResult> {
         telefonoCliente: telefono,
         total,
         items: {
-          create: items.map((item) => ({
+          create: lines.map((item) => ({
             productId: item.productId,
             nombreProducto: item.nombre,
             variante:
@@ -129,13 +155,16 @@ export async function finalizeOrder(
     return { success: false, error: "Datos inválidos." };
   }
 
-  let order;
   try {
-    order = await prisma.order.update({
-      where: { id: orderId },
+    // pagadoEn: null — un pedido ya pagado con tarjeta no acepta además un
+    // comprobante de transferencia (ni dispara los emails otra vez).
+    const { count } = await prisma.order.updateMany({
+      where: { id: orderId, pagadoEn: null },
       data: { comprobanteUrl: comprobantePath, comprobanteSubidoEn: new Date() },
-      include: { items: true },
     });
+    if (count === 0) {
+      return { success: false, error: "Este pedido ya está pagado o no existe." };
+    }
   } catch (error) {
     console.error(`No se pudo guardar el comprobante del pedido ${orderId}:`, error);
     return { success: false, error: "No se pudo guardar el comprobante." };
@@ -143,52 +172,92 @@ export async function finalizeOrder(
 
   // From here on the order is already finalized as far as the customer is
   // concerned — a failed send must never surface as an error on this
-  // screen. Each failure is only logged, so it can be resent manually.
-  // revalidatePath is deliberately called AFTER the emails below (not
-  // right after the update) so that a hiccup there can never end up
-  // skipping the owner notification.
-  const orderForEmail = {
-    id: order.id,
-    nombreCliente: order.nombreCliente,
-    emailCliente: order.emailCliente,
-    telefonoCliente: order.telefonoCliente,
-    total: order.total.toNumber(),
-    createdAt: order.createdAt,
-    comprobanteUrl: order.comprobanteUrl,
-    items: order.items.map((item) => ({
-      nombreProducto: item.nombreProducto,
-      variante: item.variante,
-      cantidad: item.cantidad,
-      precioUnitario: item.precioUnitario.toNumber(),
-    })),
-  };
-
-  const settings = await prisma.siteSettings.findUnique({ where: { id: 1 } });
-  const paymentInfo = {
-    alias: settings?.alias ?? null,
-    cbu: settings?.cbu ?? null,
-    titular: settings?.titular ?? null,
-    banco: settings?.banco ?? null,
-  };
-
-  const [ownerEmailResult, customerEmailResult] = await Promise.all([
-    sendOrderNotificationEmail(orderForEmail, settings?.emailPedidos),
-    sendOrderConfirmationEmail(orderForEmail, paymentInfo, settings?.whatsapp),
-  ]);
-
-  if (!ownerEmailResult.success) {
-    console.error(
-      `Pedido ${order.id} finalizado, pero falló el email al dueño: ${ownerEmailResult.error}`,
-    );
-  }
-  if (!customerEmailResult.success) {
-    console.error(
-      `Pedido ${order.id} finalizado, pero falló el email al cliente: ${customerEmailResult.error}`,
-    );
-  }
+  // screen (sendOrderEmails only logs). revalidatePath is deliberately
+  // called AFTER the emails so a hiccup there can never skip them.
+  await sendOrderEmails(orderId);
 
   revalidatePath("/admin/pedidos");
   revalidatePath(`/pedido/${orderId}`);
 
   return { success: true };
+}
+
+export type StartCardPaymentResult =
+  | { success: true; paymentLink: string }
+  | { success: false; error: string; alreadyPaid?: boolean };
+
+/** Pago con tarjeta: genera un link de pago de Payway por el total del
+ * pedido (precio de lista, sin el descuento por transferencia) en la
+ * cantidad de cuotas elegida, y devuelve la URL a la que se redirige al
+ * cliente. El resultado del pago se verifica después contra Payway en
+ * /pedido/[orderId] (ver syncPaywayPayment). */
+export async function startCardPayment(
+  orderId: string,
+  cuotas: number,
+): Promise<StartCardPaymentResult> {
+  if (!orderId || !Number.isInteger(cuotas)) {
+    return { success: false, error: "Datos inválidos." };
+  }
+
+  try {
+    // Si un link anterior ya se pagó (p. ej. en otra pestaña), no generar
+    // otro: se le cobraría dos veces.
+    if (await syncPaywayPayment(orderId)) {
+      return { success: false, error: "Este pedido ya está pagado.", alreadyPaid: true };
+    }
+
+    const [order, settings] = await Promise.all([
+      prisma.order.findUnique({
+        where: { id: orderId },
+        include: { items: { include: { product: { select: { permiteCuotas: true } } } } },
+      }),
+      prisma.siteSettings.findUnique({
+        where: { id: 1 },
+        select: { cantidadCuotas: true },
+      }),
+    ]);
+    if (!order) return { success: false, error: "No encontramos el pedido." };
+    if (order.comprobanteSubidoEn) {
+      return {
+        success: false,
+        error: "Este pedido ya tiene un comprobante de transferencia.",
+      };
+    }
+
+    const cuotasDisponibles = getCuotasDisponibles(
+      settings?.cantidadCuotas,
+      order.items.every((item) => item.product?.permiteCuotas ?? true),
+    );
+    if (!cuotasDisponibles.includes(cuotas)) {
+      return { success: false, error: "Esa cantidad de cuotas no está disponible." };
+    }
+
+    const pedidoUrl = `${SITE_URL}/pedido/${order.id}`;
+    const link = await createPaywayLink({
+      orderId: order.id,
+      total: order.total.toNumber(),
+      cuotas,
+      items: order.items.map((item) => ({
+        descripcion: item.variante
+          ? `${item.nombreProducto} (${item.variante})`
+          : item.nombreProducto,
+        precioUnitario: item.precioUnitario.toNumber(),
+        cantidad: item.cantidad,
+      })),
+      successUrl: `${pedidoUrl}?pago=ok`,
+      cancelUrl: `${pedidoUrl}?pago=cancelado`,
+      notificationsUrl: `${SITE_URL}/api/payway/notificacion?pedido=${order.id}`,
+    });
+    if (!link.success) return link;
+
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { paywayOperationId: link.operationId, paywayCuotas: cuotas },
+    });
+
+    return { success: true, paymentLink: link.paymentLink };
+  } catch (error) {
+    console.error(`No se pudo iniciar el pago con tarjeta del pedido ${orderId}:`, error);
+    return { success: false, error: "No se pudo iniciar el pago con tarjeta." };
+  }
 }

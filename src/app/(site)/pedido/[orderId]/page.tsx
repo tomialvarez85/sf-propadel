@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { PedidoCheckoutPanel } from "@/components/site/pedido-checkout-panel";
 import { resolveDescuento } from "@/lib/discounts";
 import { formatCurrency } from "@/lib/format";
+import { syncPaywayPayment } from "@/lib/order-payment";
 import { getPublicOrder } from "@/lib/order-public";
+import { getCuotasDisponibles, isPaywayConfigured } from "@/lib/payway";
 import { getSiteSettings } from "@/lib/site-data";
 import { cn } from "@/lib/utils";
 
@@ -17,9 +19,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Step 2 of checkout — the ONLY place a comprobante gets attached to an
-// Order and the owner notification email fires (see finalizeOrder in
-// (site)/actions.ts). Step 1 (cart-sheet.tsx) only creates the Order and
+// Step 2 of checkout — where the customer pays: transfer + comprobante
+// (finalizeOrder) or card via Payway (startCardPayment, verified on return
+// by syncPaywayPayment). Those are the only places the owner notification
+// email fires. Step 1 (cart-sheet.tsx) only creates the Order and
 // redirects here; if the customer never returns, this Order just sits
 // PENDIENTE with no comprobante and nobody was emailed — but the link
 // keeps working whenever they come back to it.
@@ -27,6 +30,7 @@ export default async function PedidoPage(
   props: PageProps<"/pedido/[orderId]">,
 ) {
   const { orderId } = await props.params;
+  const { pago } = await props.searchParams;
   const [order, settings] = await Promise.all([
     getPublicOrder(orderId),
     getSiteSettings(),
@@ -35,6 +39,30 @@ export default async function PedidoPage(
   if (!order) {
     notFound();
   }
+
+  // Pago con tarjeta iniciado y todavía sin aprobar: se le pregunta a
+  // Payway el estado real (al volver de Payway con ?pago=ok, o en cualquier
+  // visita posterior). Nunca se confía solo en el parámetro de la URL.
+  let pagadoConTarjeta = Boolean(order.pagadoEn);
+  if (!pagadoConTarjeta && order.tienePagoTarjetaIniciado) {
+    try {
+      pagadoConTarjeta = await syncPaywayPayment(order.id);
+    } catch (error) {
+      console.error(`No se pudo verificar el pago del pedido ${order.id}:`, error);
+    }
+  }
+
+  const cardOptions =
+    isPaywayConfigured() && !order.comprobanteSubidoEn
+      ? {
+          total: order.total,
+          cuotas: getCuotasDisponibles(
+            settings?.cantidadCuotas,
+            order.items.every((item) => item.permiteCuotas),
+          ),
+          cuotasSinInteres: settings?.cuotasSinInteres ?? false,
+        }
+      : null;
 
   // Cada ítem trae su porcentaje ya resuelto al momento de la compra
   // (override del producto o global — snapshot, no un join en vivo a
@@ -51,7 +79,8 @@ export default async function PedidoPage(
       sum + item.precioUnitario * item.cantidad * (descuentoPorItem[index] / 100),
     0,
   );
-  const tieneDescuento = ahorro > 0;
+  // Pagado con tarjeta = se cobró el total de lista, sin este descuento.
+  const tieneDescuento = ahorro > 0 && !pagadoConTarjeta;
   const totalConDescuento = order.total - ahorro;
   // Si todos los ítems con descuento comparten porcentaje se muestra en la
   // etiqueta; con porcentajes mezclados (overrides distintos) se omite.
@@ -127,6 +156,11 @@ export default async function PedidoPage(
         orderId={order.id}
         paymentFields={paymentFields}
         alreadyFinalized={Boolean(order.comprobanteSubidoEn)}
+        paidByCard={pagadoConTarjeta}
+        paidCuotas={order.paywayCuotas}
+        card={cardOptions}
+        pagoCancelado={pago === "cancelado"}
+        pagoPendiente={pago === "ok" && !pagadoConTarjeta}
       />
     </div>
   );

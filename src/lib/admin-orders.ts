@@ -11,6 +11,9 @@ export type OrderListItem = {
   createdAt: Date;
   itemCount: number;
   comprobanteUrl: string | null;
+  // Pago con tarjeta por Payway aprobado (null = no pagó con tarjeta).
+  pagadoEn: Date | null;
+  paywayCuotas: number | null;
 };
 
 export async function getOrderList(): Promise<OrderListItem[]> {
@@ -26,6 +29,8 @@ export async function getOrderList(): Promise<OrderListItem[]> {
         estado: true,
         createdAt: true,
         comprobanteUrl: true,
+        pagadoEn: true,
+        paywayCuotas: true,
         _count: { select: { items: true } },
       },
     });
@@ -40,6 +45,8 @@ export async function getOrderList(): Promise<OrderListItem[]> {
       createdAt: order.createdAt,
       itemCount: order._count.items,
       comprobanteUrl: order.comprobanteUrl,
+      pagadoEn: order.pagadoEn,
+      paywayCuotas: order.paywayCuotas,
     }));
   } catch (error) {
     console.error("No se pudieron cargar los pedidos:", error);

@@ -213,6 +213,16 @@ model Order {
   comprobanteUrl      String?
   comprobanteSubidoEn DateTime?
 
+  // Pago con tarjeta por Payway (link de pago alojado por Payway, ver
+  // src/lib/payway.ts). paywayOperationId es el último link generado para
+  // este pedido; el estado real siempre se consulta a Payway desde el
+  // servidor, nunca se confía en la redirección del navegador.
+  // pagadoEn != null = Payway aprobó el pago (el pedido pasa a CONFIRMADO).
+  paywayOperationId String?   @unique
+  paywayCuotas      Int?
+  paywayChargeId    String?
+  pagadoEn          DateTime?
+
   items OrderItem[]
 }
 

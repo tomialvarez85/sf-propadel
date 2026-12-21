@@ -36,6 +36,9 @@ export type OrderForEmail = {
   total: number;
   createdAt: Date;
   comprobanteUrl: string | null;
+  // Presente cuando el pedido se pagó con tarjeta por Payway (ver
+  // src/lib/order-payment.ts) — reemplaza al comprobante de transferencia.
+  pagoTarjeta?: { cuotas: number | null } | null;
   items: OrderItemForEmail[];
 };
 
@@ -163,6 +166,11 @@ function paymentInfoHtml(payment: PaymentInfo): string {
     </table>`;
 }
 
+function cuotasLabel(cuotas: number | null): string {
+  if (!cuotas) return "";
+  return cuotas === 1 ? " en 1 pago" : ` en ${cuotas} cuotas`;
+}
+
 function emailShellHtml(headerLabel: string, bodyHtml: string): string {
   return `
 <!DOCTYPE html>
@@ -226,7 +234,16 @@ export async function sendOrderNotificationEmail(
     <p style="margin:0;font-size:14px;color:${INK_MUTED};">${order.emailCliente}${order.telefonoCliente ? ` · ${order.telefonoCliente}` : ""}</p>
 
     ${
-      order.comprobanteUrl
+      order.pagoTarjeta
+        ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;">
+            <tr>
+              <td style="background-color:${LIME};color:${INK};font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;">PAGADO CON TARJETA (PAYWAY)</td>
+            </tr>
+          </table>
+          <p style="margin:8px 0 0;font-size:13px;color:${INK_MUTED};">
+            Payway aprobó el pago con tarjeta${cuotasLabel(order.pagoTarjeta.cuotas)}. El pedido ya figura como <strong>Confirmado</strong> en /admin/pedidos — podés preparar el envío.
+          </p>`
+        : order.comprobanteUrl
         ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;">
             <tr>
               <td style="background-color:${LIME};color:${INK};font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;">COMPROBANTE ADJUNTO — A CONFIRMAR</td>
@@ -266,10 +283,14 @@ export async function sendOrderNotificationEmail(
       Pedido #${order.id} · ${order.createdAt.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}
     </p>`;
 
-  const subject = order.comprobanteUrl
+  const subject = order.pagoTarjeta
+    ? `Nuevo pedido de ${order.nombreCliente} — ${formatCurrency(order.total)} (pagado con tarjeta)`
+    : order.comprobanteUrl
     ? `Nuevo pedido de ${order.nombreCliente} — ${formatCurrency(order.total)} (comprobante adjunto, a confirmar)`
     : `Nuevo pedido de ${order.nombreCliente} — ${formatCurrency(order.total)} (sin comprobante)`;
-  const headerLabel = order.comprobanteUrl
+  const headerLabel = order.pagoTarjeta
+    ? "Nuevo pedido — pagado con tarjeta"
+    : order.comprobanteUrl
     ? "Nuevo pedido — comprobante adjunto"
     : "Nuevo pedido — sin comprobante";
 
@@ -325,10 +346,14 @@ export async function sendOrderConfirmationEmail(
     <p style="margin:0;font-size:14px;color:${INK_MUTED};">Este es el resumen:</p>
 
     ${itemsTableHtml(order.items)}
-    ${paymentInfoHtml(payment)}
+    ${order.pagoTarjeta ? "" : paymentInfoHtml(payment)}
 
     ${
-      order.comprobanteUrl
+      order.pagoTarjeta
+        ? `<p style="margin:20px 0 0;font-size:14px;color:${INK};">
+            Recibimos tu pago con tarjeta${cuotasLabel(order.pagoTarjeta.cuotas)}. Te contactamos para coordinar la entrega.
+          </p>`
+        : order.comprobanteUrl
         ? `<p style="margin:20px 0 0;font-size:14px;color:${INK};">
             Recibimos tu comprobante de pago — te contactamos en cuanto lo verifiquemos.
           </p>`

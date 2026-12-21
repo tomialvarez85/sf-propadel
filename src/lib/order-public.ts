@@ -8,6 +8,9 @@ export type PublicOrderItem = {
   condicion: "NUEVO" | "USADO";
   // null = pedido anterior al snapshot por ítem (ver schema.prisma).
   descuentoTransferencia: number | null;
+  // Del producto en vivo (true si el producto ya no existe): un solo ítem
+  // sin cuotas limita el pago con tarjeta a 1 pago.
+  permiteCuotas: boolean;
 };
 
 export type PublicOrder = {
@@ -16,6 +19,10 @@ export type PublicOrder = {
   total: number;
   createdAt: Date;
   comprobanteSubidoEn: Date | null;
+  // Pago con tarjeta por Payway: pagadoEn != null = aprobado.
+  pagadoEn: Date | null;
+  paywayCuotas: number | null;
+  tienePagoTarjetaIniciado: boolean;
   items: PublicOrderItem[];
 };
 
@@ -36,6 +43,9 @@ export async function getPublicOrder(orderId: string): Promise<PublicOrder | nul
       total: true,
       createdAt: true,
       comprobanteSubidoEn: true,
+      pagadoEn: true,
+      paywayCuotas: true,
+      paywayOperationId: true,
       items: {
         select: {
           nombreProducto: true,
@@ -44,6 +54,7 @@ export async function getPublicOrder(orderId: string): Promise<PublicOrder | nul
           precioUnitario: true,
           condicion: true,
           descuentoTransferencia: true,
+          product: { select: { permiteCuotas: true } },
         },
       },
     },
@@ -57,6 +68,9 @@ export async function getPublicOrder(orderId: string): Promise<PublicOrder | nul
     total: order.total.toNumber(),
     createdAt: order.createdAt,
     comprobanteSubidoEn: order.comprobanteSubidoEn,
+    pagadoEn: order.pagadoEn,
+    paywayCuotas: order.paywayCuotas,
+    tienePagoTarjetaIniciado: Boolean(order.paywayOperationId),
     items: order.items.map((item) => ({
       nombreProducto: item.nombreProducto,
       variante: item.variante,
@@ -64,6 +78,7 @@ export async function getPublicOrder(orderId: string): Promise<PublicOrder | nul
       precioUnitario: item.precioUnitario.toNumber(),
       condicion: item.condicion,
       descuentoTransferencia: item.descuentoTransferencia,
+      permiteCuotas: item.product?.permiteCuotas ?? true,
     })),
   };
 }

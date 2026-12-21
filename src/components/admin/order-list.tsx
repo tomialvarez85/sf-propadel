@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Loader2, MessageCircle, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, CreditCard, Loader2, MessageCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { deleteOrder, updateOrderEstado } from "@/app/(admin)/admin/(dashboard)/pedidos/actions";
@@ -74,6 +74,18 @@ function ComprobanteCell({ order }: { order: OrderListItem }) {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const path = order.comprobanteUrl;
   const label = comprobanteLabel(order);
+
+  if (order.pagadoEn) {
+    return (
+      <span className="text-primary inline-flex items-center gap-1.5 text-xs">
+        <CreditCard className="size-4 shrink-0" />
+        Pagado con tarjeta
+        {order.paywayCuotas && order.paywayCuotas > 1
+          ? ` (${order.paywayCuotas} cuotas)`
+          : ""}
+      </span>
+    );
+  }
 
   if (!path) {
     return (
