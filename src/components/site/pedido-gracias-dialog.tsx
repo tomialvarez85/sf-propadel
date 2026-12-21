@@ -11,10 +11,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Popup que se abre al volver de Payway con el pago aprobado: invita a
+/** Popup que se abre al volver de Payway con el pago aprobado, o al
+ * finalizar la compra por transferencia: invita a
  * coordinar el envío o retiro por WhatsApp (número de /admin/configuracion,
  * con el número de pedido ya escrito en el mensaje). Al cerrarlo se quita
- * ?pago=ok de la URL para que no vuelva a abrirse al recargar. */
+ * ?pago=ok de la URL (si está) para que no vuelva a abrirse al recargar. */
 export function PedidoGraciasDialog({
   whatsappHref,
 }: {

@@ -131,11 +131,8 @@ export default async function PedidoPage(
         card={cardOptions}
         pagoCancelado={pago === "cancelado"}
         pagoPendiente={pago === "ok" && !pagadoConTarjeta}
-        graciasDialog={
-          pago === "ok" && pagadoConTarjeta
-            ? { whatsappHref: graciasWhatsappHref }
-            : null
-        }
+        whatsappGraciasHref={graciasWhatsappHref}
+        mostrarGraciasTarjeta={pago === "ok" && pagadoConTarjeta}
         totales={{
           total: order.total,
           totalConDescuento,

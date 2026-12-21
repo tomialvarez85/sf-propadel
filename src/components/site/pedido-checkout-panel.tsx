@@ -59,7 +59,8 @@ export function PedidoCheckoutPanel({
   pagoPendiente,
   totales,
   resumenItems,
-  graciasDialog,
+  whatsappGraciasHref,
+  mostrarGraciasTarjeta,
 }: {
   orderId: string;
   paymentFields: PaymentField[];
@@ -71,12 +72,16 @@ export function PedidoCheckoutPanel({
   pagoPendiente: boolean;
   totales: PedidoTotales;
   resumenItems: React.ReactNode;
-  // Popup de "¡Gracias por tu compra!" al volver de Payway con el pago
-  // aprobado (null = no mostrarlo).
-  graciasDialog: { whatsappHref: string | null } | null;
+  // Popup de "¡Gracias por tu compra!" con WhatsApp para coordinar el
+  // envío: al volver de Payway con el pago aprobado, o al finalizar la
+  // compra por transferencia.
+  whatsappGraciasHref: string | null;
+  mostrarGraciasTarjeta: boolean;
 }) {
   const [comprobantePath, setComprobantePath] = useState<string | null>(null);
   const [finalized, setFinalized] = useState(alreadyFinalized);
+  // true solo justo después de "Finalizar compra" (no al recargar).
+  const [graciasTransferencia, setGraciasTransferencia] = useState(false);
   const [metodo, setMetodo] = useState<Metodo>(
     card && (pagoCancelado || pagoPendiente) ? "tarjeta" : "transferencia",
   );
@@ -93,6 +98,7 @@ export function PedidoCheckoutPanel({
         return;
       }
       setFinalized(true);
+      setGraciasTransferencia(true);
     });
   }
 
@@ -168,8 +174,8 @@ export function PedidoCheckoutPanel({
           <Button asChild size="lg" className="mt-4 w-full">
             <Link href="/">Volver</Link>
           </Button>
-          {graciasDialog && (
-            <PedidoGraciasDialog whatsappHref={graciasDialog.whatsappHref} />
+          {mostrarGraciasTarjeta && (
+            <PedidoGraciasDialog whatsappHref={whatsappGraciasHref} />
           )}
         </>
       );
@@ -187,6 +193,9 @@ export function PedidoCheckoutPanel({
           <Button asChild size="lg" className="mt-4 w-full">
             <Link href="/">Volver</Link>
           </Button>
+          {graciasTransferencia && (
+            <PedidoGraciasDialog whatsappHref={whatsappGraciasHref} />
+          )}
         </>
       );
     }
