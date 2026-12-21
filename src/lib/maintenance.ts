@@ -2,7 +2,7 @@
 // /mantenimiento (con HTTP 503, para que Google no indexe esa página ni
 // borre las existentes). Siguen funcionando /admin y /api (incluido el
 // aviso de Payway). Para volver a abrir el sitio: poner false y deployar.
-export const SITIO_EN_MANTENIMIENTO = true;
+export const SITIO_EN_MANTENIMIENTO = false;
 
 // Acceso para el dueño mientras el sitio está cerrado: entrar una vez a
 // https://sf-propadel.com.ar/?acceso=<MAINTENANCE_ACCESS_KEY> deja una
