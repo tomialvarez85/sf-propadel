@@ -101,6 +101,15 @@ export default async function PedidoPage(
       Boolean(field.value),
   );
 
+  // WhatsApp del popup de "¡Gracias por tu compra!" (número de
+  // /admin/configuracion), con el pedido ya escrito en el mensaje.
+  const whatsappNumero = settings?.whatsapp?.replace(/\D/g, "");
+  const graciasWhatsappHref = whatsappNumero
+    ? `https://wa.me/${whatsappNumero}?text=${encodeURIComponent(
+        `Hola! Soy ${order.nombreCliente}, acabo de pagar el pedido #${order.id.slice(-8)}. Quiero coordinar el envío o retiro.`,
+      )}`
+    : null;
+
   return (
     <div className="mx-auto max-w-md px-6 py-12">
       <h1 className="font-heading text-xl font-extrabold tracking-[-0.02em]">
@@ -122,6 +131,11 @@ export default async function PedidoPage(
         card={cardOptions}
         pagoCancelado={pago === "cancelado"}
         pagoPendiente={pago === "ok" && !pagadoConTarjeta}
+        graciasDialog={
+          pago === "ok" && pagadoConTarjeta
+            ? { whatsappHref: graciasWhatsappHref }
+            : null
+        }
         totales={{
           total: order.total,
           totalConDescuento,

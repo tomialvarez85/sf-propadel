@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { finalizeOrder, startCardPayment } from "@/app/(site)/actions";
 import { ComprobanteUploader } from "@/components/site/comprobante-uploader";
 import { CopyField } from "@/components/site/copy-field";
+import { PedidoGraciasDialog } from "@/components/site/pedido-gracias-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -58,6 +59,7 @@ export function PedidoCheckoutPanel({
   pagoPendiente,
   totales,
   resumenItems,
+  graciasDialog,
 }: {
   orderId: string;
   paymentFields: PaymentField[];
@@ -69,6 +71,9 @@ export function PedidoCheckoutPanel({
   pagoPendiente: boolean;
   totales: PedidoTotales;
   resumenItems: React.ReactNode;
+  // Popup de "¡Gracias por tu compra!" al volver de Payway con el pago
+  // aprobado (null = no mostrarlo).
+  graciasDialog: { whatsappHref: string | null } | null;
 }) {
   const [comprobantePath, setComprobantePath] = useState<string | null>(null);
   const [finalized, setFinalized] = useState(alreadyFinalized);
@@ -163,6 +168,9 @@ export function PedidoCheckoutPanel({
           <Button asChild size="lg" className="mt-4 w-full">
             <Link href="/">Volver</Link>
           </Button>
+          {graciasDialog && (
+            <PedidoGraciasDialog whatsappHref={graciasDialog.whatsappHref} />
+          )}
         </>
       );
     }
